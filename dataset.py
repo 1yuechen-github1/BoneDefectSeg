@@ -31,11 +31,19 @@ class BoneDataset(Dataset):
                 or not np.allclose(image.GetOrigin(), label.GetOrigin())
                 or not np.allclose(image.GetDirection(), label.GetDirection())):
             raise ValueError(f"{name}: image and label geometry do not match")
+        channel_dir = os.path.dirname(image_path)
         if self.preprocessed_dir:
             folder = os.path.basename(os.path.dirname(image_path))
+            channel_dir = os.path.join(self.preprocessed_dir, folder)
+        prior_paths = [os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz')
+                       for channel in range(4)]
+        has_priors = any(os.path.isfile(path) for path in prior_paths[1:])
+        if self.preprocessed_dir or has_priors:
+            for path in prior_paths:
+                if not os.path.isfile(path):
+                    raise FileNotFoundError(f'Missing preprocessed channel: {path}')
             arrays = []
-            for channel in range(4):
-                path = os.path.join(self.preprocessed_dir, folder, f'{name}_{channel:04d}.nii.gz')
+            for path in prior_paths:
                 prior = sitk.ReadImage(path)
                 if (prior.GetSize() != image.GetSize()
                         or not np.allclose(prior.GetSpacing(), image.GetSpacing())
@@ -67,6 +75,8 @@ def collect_cases(data_dir, image_folder, label_folder):
         if not filename.endswith(".nii.gz"):
             continue
         name = filename[:-7]
+        if name.endswith(('_0001', '_0002', '_0003')):
+            continue
         if name.endswith("_0000"):
             name = name[:-5]
         label_path = os.path.join(label_dir, name + ".nii.gz")

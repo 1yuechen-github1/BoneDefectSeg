@@ -8,7 +8,7 @@ from scipy import ndimage
 
 def add_preprocess_args(parser):
     parser.add_argument('--preprocessed_dir', type=str, default=None,
-                        help='Read exported channels instead of computing them online')
+                        help='Optional channel directory; otherwise auto-detect four channels in dataset_dir')
     parser.add_argument('--low_mean', type=float, default=0.0)
     parser.add_argument('--low_sigma', type=float, default=50.0)
     parser.add_argument('--std_window', type=int, default=5)

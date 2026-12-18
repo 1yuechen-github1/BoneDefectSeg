@@ -62,6 +62,25 @@ python test.py --model unet3d --task BoneDefect_UNet3D --dataset_dir ./dataset -
 preprocessed_dir 中的通道直接使用，不再归一化；修改预处理参数或原始 CT 后应重新导出。
 导出目录请与原始数据目录分开。不生成额外的 JSON 文件。
 
+也支持将已预处理的四通道和标签放在同一个数据集根目录，直接用 `--dataset_dir`：
+
+```text
+prepared_dataset/
+  imagesTr/Defect_000_0000.nii.gz
+  imagesTr/Defect_000_0001.nii.gz
+  imagesTr/Defect_000_0002.nii.gz
+  imagesTr/Defect_000_0003.nii.gz
+  labelsTr/Defect_000.nii.gz
+  imagesVal/...
+  labelsVal/...
+```
+
+此时自动识别并堆叠 `_0000`～`_0003`，每例只读取一个标签，不需要传 `--preprocessed_dir`。
+四通道必须是 preprocess.py 导出的格式，C1 已归一化，不会再应用 intensity_min/intensity_max。
+只有单通道 CT 时在线生成先验；发现部分先验但通道不全时直接报缺失文件，避免混用。
+`--preprocessed_dir` 仍可显式指定单独保存的四通道目录；该参数由 preprocess.py 的
+`add_preprocess_args()` 注册，并在 train.py 和 test.py 的参数解析中调用。
+
 默认假设影像灰度范围为 0～255，按该范围截断并归一化。
 若使用原始 CT HU，必须按实际数据调整，例如
 --intensity_min -1000 --intensity_max 2000；训练与测试使用相同参数。
