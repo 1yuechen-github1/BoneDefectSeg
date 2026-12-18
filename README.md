@@ -1,0 +1,75 @@
+# Bone-Seg
+
+独立的三维骨缺损二分类分割项目，基于 ImplantNet-main 的训练引擎和模型。
+本目录不依赖原项目；原项目文件不做修改。
+
+## 数据
+
+输入单通道 NIfTI CT，预处理后组成四通道；标签 0 为背景，所有大于 0 的值视为骨缺损。
+请提供“缺损区域”标签；若使用完整骨骼标签，模型学到的是骨骼分割。
+影像和标签的尺寸、原点、间距、方向必须匹配。
+
+```text
+dataset/
+  imagesTr/case001_0000.nii.gz
+  labelsTr/case001.nii.gz
+  imagesVal/case002_0000.nii.gz
+  labelsVal/case002.nii.gz
+  imagesTs/case003_0000.nii.gz
+  labelsTs/case003.nii.gz
+```
+
+影像名也支持 case001.nii.gz。训练、验证、测试必须按患者独立划分，
+避免同一患者的 ROI 分散到不同集合。直接按目录配对，不需要额外的数据集描述文件。
+
+## 安装和运行
+
+在本目录的 Python 环境中安装依赖；PyTorch 请根据显卡安装匹配的 CUDA 版本：
+
+```powershell
+pip install -r requirements.txt
+python train.py --model unet3d --task BoneDefect_UNet3D --dataset_dir ./dataset --num_epochs 400 --batch_size 2
+python test.py --model unet3d --task BoneDefect_UNet3D --dataset_dir ./dataset
+```
+
+支持 unet、segresnet、unetr、vnet、unet3d、resunet3d。
+使用 Python 命令运行，显存不足时降低 batch_size。所有模型默认接收四通道输入。
+
+## 四通道预处理
+
+训练、验证、测试共用同一预处理，在整幅 CT 上计算后同步裁剪、翻转：
+
+1. C1：按 intensity_min/intensity_max 截断并归一化的 CT。
+2. C2：原始灰度的低灰度概率 `exp(-0.5 * ((I - low_mean) / low_sigma) ** 2)`。
+3. C3：归一化 CT 的局部标准差，默认 5×5×5 窗口，边界反射填充。
+4. C4：以原始灰度阈值提取骨，计算到骨表面体素的三维欧氏距离；使用真实体素间距，截断至 distance_max_mm 后归一化。未找到骨时为全 1。
+
+全部先验只从 CT 计算，不使用缺损标签。默认 low_mean=0、low_sigma=50、
+bone_threshold=300、distance_max_mm=20，灰度参数均为原始 CT 单位。
+这些是起始参数，需按 HU 或 0～255 等实际数据范围调整；例如 0～255 数据必须设置合适的骨阈值。
+训练、测试须使用一致的预处理参数；旧单通道权重需要重新训练。
+
+默认在线计算。也可提前导出四个通道，再由训练和测试读取，减少每轮计算：
+
+```powershell
+python preprocess.py --dataset_dir ./dataset --output_dir ./priors --intensity_min -1000 --intensity_max 2000 --low_mean 0 --low_sigma 50 --bone_threshold 300
+python train.py --model unet3d --task BoneDefect_UNet3D --dataset_dir ./dataset --preprocessed_dir ./priors --batch_size 2
+python test.py --model unet3d --task BoneDefect_UNet3D --dataset_dir ./dataset --preprocessed_dir ./priors
+```
+
+导出目录保持 imagesTr/imagesVal/imagesTs 结构，每例输出 `_0000`～`_0003.nii.gz`，
+分别对应 C1～C4，保留原始空间信息。原始 CT 和标签仍从 dataset_dir 读取。
+preprocessed_dir 中的通道直接使用，不再归一化；修改预处理参数或原始 CT 后应重新导出。
+导出目录请与原始数据目录分开。不生成额外的 JSON 文件。
+
+默认假设影像灰度范围为 0～255，按该范围截断并归一化。
+若使用原始 CT HU，必须按实际数据调整，例如
+--intensity_min -1000 --intensity_max 2000；训练与测试使用相同参数。
+这只是示例范围，需根据扫描和任务选择。
+
+训练使用 128³ 随机采样块，验证使用 128³ 中心区域。
+测试采用 128³ 滑窗、50% 重叠和 Gaussian 融合覆盖整幅图像，
+因此测试 Dice 是全图 Dice，与训练时的中心区域验证 Dice 范围不同。
+输出位于 results/<task>/predict，保持原始尺寸、原点、体素间距和方向。
+默认权重为 results/<task>/weight/best.pt，也可用 --checkpoint 指定；
+训练用 --resume 恢复 last.pt。骨缺损任务建议重新训练。
