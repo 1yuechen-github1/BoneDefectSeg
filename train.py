@@ -9,7 +9,8 @@ from preprocess import add_preprocess_args
 
 def get_args_parser():
     parser = argparse.ArgumentParser('', add_help=False)
-    parser.add_argument('--num_epochs', type=int, default=50)
+    parser.add_argument('--num_epochs', type=int, default=50,
+                        help='Total target epochs, including epochs already completed')
     parser.add_argument('--val_every', type=int, default=2)
     parser.add_argument('--batch_size', type=int, default=8)
     parser.add_argument('--results_dir', type=str, default='./results')
@@ -20,8 +21,8 @@ def get_args_parser():
     parser.add_argument('--intensity_max', type=float, default=255.0)
     parser.add_argument('--num_workers', type=int, default=0,
                         help='Data loading workers; use 0 on Windows')
-    parser.add_argument('--resume', type=str, default=None,
-                        help='Checkpoint path to resume, e.g. results_dir/task/weight/last.pt')
+    parser.add_argument('--resume', type=str, nargs='?', const='auto', default=None,
+                        help='Resume a checkpoint; omit the path to use results_dir/task/weight/last.pt')
 
     return add_preprocess_args(parser)
 
@@ -48,7 +49,11 @@ def main(args) :
     )
 
     if args.resume:
-        engine.load_state_dict(args.resume)
+        checkpoint = (os.path.join(args.results_dir, 'weight', 'last.pt')
+                      if args.resume == 'auto' else args.resume)
+        if not os.path.isfile(checkpoint):
+            raise FileNotFoundError(f'Resume checkpoint not found: {checkpoint}')
+        engine.load_state_dict(checkpoint)
     
     engine.train(train_dataset=train_ds, val_dataset=val_ds)
 

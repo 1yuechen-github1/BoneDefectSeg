@@ -77,9 +77,19 @@ class Engine:
         val_loader = DataLoader(val_dataset, shuffle=False, batch_size=1,
                                 drop_last=False, **loader_options)
         
+        saved_lrs = [group['lr'] for group in self.optimizer.param_groups]
         self.scheduler = self._build_scheduler(steps_per_epoch=len(train_loader))
+        if hasattr(self, '_pending_scheduler_state'):
+            self.scheduler.load_state_dict(self._pending_scheduler_state)
+            for group, saved_lr in zip(self.optimizer.param_groups, saved_lrs):
+                group['lr'] = saved_lr
+            del self._pending_scheduler_state
         
         start_epoch = getattr(self, "start_epoch", 0)
+        if start_epoch >= self.max_epochs:
+            self.tb.close()
+            raise ValueError(f'Checkpoint completed {start_epoch} epochs; '
+                             f'--num_epochs must be greater than {start_epoch}')
         for epoch in range(start_epoch, self.max_epochs):
             train_loss = self.train_one_epoch(train_loader, epoch)
             if self.tb is not None:
@@ -96,7 +106,7 @@ class Engine:
                     self.best_dice = val_dice
                     self.save_checkpoint(os.path.join(self.weight_dir, "best.pt"), epoch + 1)
             
-                self.save_checkpoint(os.path.join(self.weight_dir, "last.pt"), epoch + 1)
+            self.save_checkpoint(os.path.join(self.weight_dir, "last.pt"), epoch + 1)
         
         if self.tb is not None:
             self.tb.close()
@@ -267,8 +277,10 @@ class Engine:
             self.model.load_state_dict(sd["model"], strict=strict)
             if "optimizer" in sd:
                 self.optimizer.load_state_dict(sd["optimizer"])
-            if "scheduler" in sd and hasattr(self, "scheduler"):
-                self.scheduler.load_state_dict(sd["scheduler"])
+            if "scheduler" in sd:
+                self._pending_scheduler_state = sd["scheduler"]
+                if hasattr(self, "scheduler"):
+                    self.scheduler.load_state_dict(sd["scheduler"])
             if "scaler" in sd:
                 self.scaler.load_state_dict(sd["scaler"])
             self.start_epoch = int(sd.get("epoch", 0))
