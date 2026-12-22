@@ -17,6 +17,8 @@ class BoneDataset(Dataset):
         self.intensity_min = intensity_min
         self.intensity_max = intensity_max
         self.preprocessed_dir = prior_options.pop('preprocessed_dir', None)
+        self.channel_mode = prior_options.pop('channel_mode', 1)
+        self.num_channels = {1: 4, 2: 2, 3: 5}[self.channel_mode]
         self.prior_options = prior_options
 
     def __len__(self):
@@ -36,7 +38,11 @@ class BoneDataset(Dataset):
             folder = os.path.basename(os.path.dirname(image_path))
             channel_dir = os.path.join(self.preprocessed_dir, folder)
         prior_paths = [os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz')
-                       for channel in range(4)]
+                       for channel in range(self.num_channels)]
+        extra_paths = [os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz')
+                       for channel in range(self.num_channels, 5)]
+        if any(os.path.isfile(path) for path in extra_paths):
+            raise ValueError(f'{name}: channel files do not match channel_mode={self.channel_mode}')
         has_priors = any(os.path.isfile(path) for path in prior_paths[1:])
         if self.preprocessed_dir or has_priors:
             for path in prior_paths:
@@ -55,6 +61,8 @@ class BoneDataset(Dataset):
             if not np.all(np.isfinite(image_array)):
                 raise ValueError(f'{name}: preprocessed channels contain non-finite values')
         else:
+            if self.channel_mode != 1:
+                raise ValueError('Run preprocess.py with the selected channel_mode and tooth masks first')
             image_array = build_channels(
                 image, self.intensity_min, self.intensity_max, **self.prior_options)
         label_array = (sitk.GetArrayFromImage(label) > 0).astype(np.float32)
@@ -75,7 +83,7 @@ def collect_cases(data_dir, image_folder, label_folder):
         if not filename.endswith(".nii.gz"):
             continue
         name = filename[:-7]
-        if name.endswith(('_0001', '_0002', '_0003')):
+        if name.endswith(('_0001', '_0002', '_0003', '_0004')):
             continue
         if name.endswith("_0000"):
             name = name[:-5]

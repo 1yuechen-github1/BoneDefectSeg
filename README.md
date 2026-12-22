@@ -1,5 +1,29 @@
 # Bone-Seg
 
+## 通道模式
+
+`preprocess.py`、`train.py` 和 `test.py` 使用相同的 `--channel_mode {1,2,3}`，默认 1：
+
+| 模式 | 通道顺序 | 数量 |
+|---|---|---|
+| 1 | CT、低灰度概率、局部标准差、骨表面距离 | 4 |
+| 2 | CT、牙齿邻近度 | 2 |
+| 3 | 模式 1 的四通道、牙齿邻近度 | 5 |
+
+牙齿邻近度为 `exp(-0.5 * (d / tooth_sigma_mm)^2)`，d 是按真实体素间距计算的到牙齿距离，
+牙齿内部为 1，越远越接近 0。默认 sigma 为 10 mm。模式 2、3 需提前预处理。
+牙齿 Mask 目录按 `teeth_masks/imagesTr/Defect_000.nii.gz` 配对，验证和测试分别为
+`imagesVal`、`imagesTs` 子目录，必须与 CT 空间信息一致。
+默认所有正值均为牙齿；多类别标注需用 `--tooth_labels 3 4` 等参数指定真实牙齿类别。
+
+```powershell
+python preprocess.py --dataset_dir ./dataset --output_dir ./priors_mode2 --channel_mode 2 --teeth_mask_dir ./teeth_masks --tooth_sigma_mm 10 --intensity_min -1000 --intensity_max 4000
+python train.py --dataset_dir ./dataset --preprocessed_dir ./priors_mode2 --channel_mode 2 --model unet3d --task teeth_distance --batch_size 2
+python test.py --dataset_dir ./dataset --preprocessed_dir ./priors_mode2 --channel_mode 2 --model unet3d --task teeth_distance
+```
+
+切换模式时使用独立输出目录和训练任务；不同通道数的权重不能直接互载。
+
 断点续训：在原训练命令末尾添加 `--resume`，自动读取当前
 `results_dir/task/weight/last.pt`；也可使用 `--resume /path/to/last.pt`。
 每完成一轮保存 last.pt，恢复模型、优化器、学习率调度器、AMP scaler、轮数和最佳 Dice。

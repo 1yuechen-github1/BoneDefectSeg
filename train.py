@@ -34,9 +34,10 @@ def main(args) :
                                       low_mean=args.low_mean, low_sigma=args.low_sigma,
                                       std_window=args.std_window, bone_threshold=args.bone_threshold,
                                       distance_max_mm=args.distance_max_mm,
-                                      preprocessed_dir=args.preprocessed_dir)
+                                      preprocessed_dir=args.preprocessed_dir,
+                                      channel_mode=args.channel_mode)
 
-    model = build_model(args.model)
+    model = build_model(args.model, in_channels={1: 4, 2: 2, 3: 5}[args.channel_mode])
     
     engine = Engine(
         model = model,

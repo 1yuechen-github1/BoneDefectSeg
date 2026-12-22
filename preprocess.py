@@ -7,6 +7,9 @@ from scipy import ndimage
 
 
 def add_preprocess_args(parser):
+    parser.add_argument('--channel_mode', type=int, choices=[1, 2, 3], default=1,
+                        help='1: CT + 灰度四通道; 2: CT + tooth proximity (2); '
+                             '3: 灰度四通道 + tooth proximity (5)')
     parser.add_argument('--preprocessed_dir', type=str, default=None,
                         help='Optional channel directory; otherwise auto-detect four channels in dataset_dir')
     parser.add_argument('--low_mean', type=float, default=0.0)
@@ -52,30 +55,85 @@ def build_channels(image, intensity_min=0.0, intensity_max=255.0,
     return channels
 
 
+def build_tooth_channel(image, tooth_mask, tooth_sigma_mm=10.0, tooth_labels=None):
+    if not np.isfinite(tooth_sigma_mm) or tooth_sigma_mm <= 0:
+        raise ValueError('tooth_sigma_mm must be positive and finite')
+    if (tooth_mask.GetDimension() != 3
+            or tooth_mask.GetNumberOfComponentsPerPixel() != 1
+            or tooth_mask.GetSize() != image.GetSize()
+            or not np.allclose(tooth_mask.GetSpacing(), image.GetSpacing())
+            or not np.allclose(tooth_mask.GetOrigin(), image.GetOrigin())
+            or not np.allclose(tooth_mask.GetDirection(), image.GetDirection())):
+        raise ValueError('Tooth mask and CT geometry must match')
+    values = sitk.GetArrayFromImage(tooth_mask)
+    if not np.all(np.isfinite(values)):
+        raise ValueError('Tooth mask contains non-finite values')
+    teeth = np.isin(values, tooth_labels) if tooth_labels else values > 0
+    if not np.any(teeth):
+        raise ValueError('No teeth found in tooth mask; check tooth_labels')
+    distance = ndimage.distance_transform_edt(~teeth, sampling=image.GetSpacing()[::-1])
+    return np.exp(-0.5 * (distance / tooth_sigma_mm) ** 2).astype(np.float32)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Export CT and three CT-derived prior maps')
     parser.add_argument('--dataset_dir', type=Path, required=True)
     parser.add_argument('--output_dir', type=Path, required=True)
     parser.add_argument('--intensity_min', type=float, default=0.0)
     parser.add_argument('--intensity_max', type=float, default=255.0)
+    parser.add_argument('--teeth_mask_dir', type=Path, default=None,
+                        help='Root containing imagesTr/imagesVal/imagesTs with case.nii.gz tooth masks')
+    parser.add_argument('--tooth_sigma_mm', type=float, default=10.0)
+    parser.add_argument('--tooth_labels', type=int, nargs='+', default=None,
+                        help='Tooth label IDs; omitted means all positive mask values')
     add_preprocess_args(parser)
     args = parser.parse_args()
     if args.dataset_dir.resolve() == args.output_dir.resolve():
         parser.error('output_dir must differ from dataset_dir to preserve raw CT')
+    if args.channel_mode != 1 and args.teeth_mask_dir is None:
+        parser.error('--teeth_mask_dir is required for channel_mode 2 or 3')
+    if (args.teeth_mask_dir is not None
+            and args.teeth_mask_dir.resolve() == args.output_dir.resolve()):
+        parser.error('output_dir must differ from teeth_mask_dir')
     options = vars(args).copy()
     options.pop('dataset_dir')
     options.pop('output_dir')
     options.pop('preprocessed_dir')
+    for key in ('channel_mode', 'teeth_mask_dir', 'tooth_sigma_mm', 'tooth_labels'):
+        options.pop(key)
     count = 0
     for folder in ('imagesTr', 'imagesVal', 'imagesTs'):
         for path in sorted((args.dataset_dir / folder).glob('*.nii.gz')):
             stem = path.name[:-7]
-            if stem.endswith(('_0001', '_0002', '_0003')):
+            if stem.endswith(('_0001', '_0002', '_0003', '_0004')):
                 continue
             name = stem[:-5] if stem.endswith('_0000') else stem
             image = sitk.ReadImage(str(path))
-            channels = build_channels(image, **options)
+            if args.channel_mode == 2:
+                if (not np.isfinite(args.intensity_min) or not np.isfinite(args.intensity_max)
+                        or args.intensity_max <= args.intensity_min):
+                    parser.error('Invalid intensity range')
+                raw = sitk.GetArrayFromImage(image).astype(np.float32)
+                if image.GetDimension() != 3 or image.GetNumberOfComponentsPerPixel() != 1:
+                    raise ValueError('Expected a scalar 3D CT image')
+                if not np.all(np.isfinite(raw)):
+                    raise ValueError('CT contains non-finite values')
+                channels = np.clip((raw - args.intensity_min)
+                                   / (args.intensity_max - args.intensity_min), 0, 1)[None]
+            else:
+                channels = build_channels(image, **options)
+            if args.channel_mode in (2, 3):
+                mask_path = args.teeth_mask_dir / folder / f'{name}.nii.gz'
+                if not mask_path.is_file():
+                    raise FileNotFoundError(f'Tooth mask not found: {mask_path}')
+                tooth = build_tooth_channel(image, sitk.ReadImage(str(mask_path)),
+                                            args.tooth_sigma_mm, args.tooth_labels)
+                channels = np.concatenate((channels, tooth[None]), axis=0)
             target = args.output_dir / folder
+            stale = [target / f'{name}_{channel:04d}.nii.gz'
+                     for channel in range(len(channels), 5)]
+            if any(path.exists() for path in stale):
+                raise ValueError(f'{target}/{name}: channels from another mode exist; use a new output_dir')
             target.mkdir(parents=True, exist_ok=True)
             for channel, array in enumerate(channels):
                 output = sitk.GetImageFromArray(array)
