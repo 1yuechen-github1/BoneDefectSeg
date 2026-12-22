@@ -8,7 +8,7 @@ from scipy import ndimage
 
 def add_preprocess_args(parser):
     parser.add_argument('--channel_mode', type=int, choices=[1, 2, 3], default=1,
-                        help='1: CT + 灰度四通道; 2: CT + tooth proximity (2); '
+                        help='1: CT + 灰度四通道; 2: CT + binary tooth mask (2); '
                              '3: 灰度四通道 + tooth proximity (5)')
     parser.add_argument('--preprocessed_dir', type=str, default=None,
                         help='Optional channel directory; otherwise auto-detect four channels in dataset_dir')
@@ -55,8 +55,9 @@ def build_channels(image, intensity_min=0.0, intensity_max=255.0,
     return channels
 
 
-def build_tooth_channel(image, tooth_mask, tooth_sigma_mm=10.0, tooth_labels=None):
-    if not np.isfinite(tooth_sigma_mm) or tooth_sigma_mm <= 0:
+def build_tooth_channel(image, tooth_mask, tooth_sigma_mm=10.0, tooth_labels=None,
+                        binary=False):
+    if not binary and (not np.isfinite(tooth_sigma_mm) or tooth_sigma_mm <= 0):
         raise ValueError('tooth_sigma_mm must be positive and finite')
     if (tooth_mask.GetDimension() != 3
             or tooth_mask.GetNumberOfComponentsPerPixel() != 1
@@ -71,6 +72,8 @@ def build_tooth_channel(image, tooth_mask, tooth_sigma_mm=10.0, tooth_labels=Non
     teeth = np.isin(values, tooth_labels) if tooth_labels else values > 0
     if not np.any(teeth):
         raise ValueError('No teeth found in tooth mask; check tooth_labels')
+    if binary:
+        return teeth.astype(np.float32)
     distance = ndimage.distance_transform_edt(~teeth, sampling=image.GetSpacing()[::-1])
     return np.exp(-0.5 * (distance / tooth_sigma_mm) ** 2).astype(np.float32)
 
@@ -83,7 +86,8 @@ def main():
     parser.add_argument('--intensity_max', type=float, default=255.0)
     parser.add_argument('--teeth_mask_dir', type=Path, default=None,
                         help='Flat directory containing case.nii.gz tooth masks; default: dataset_dir/Tooth')
-    parser.add_argument('--tooth_sigma_mm', type=float, default=10.0)
+    parser.add_argument('--tooth_sigma_mm', type=float, default=10.0,
+                        help='Tooth proximity scale in mm for mode 3; unused in mode 2')
     parser.add_argument('--tooth_labels', type=int, nargs='+', default=None,
                         help='Tooth label IDs; omitted means all positive mask values')
     add_preprocess_args(parser)
@@ -127,7 +131,8 @@ def main():
                 if not mask_path.is_file():
                     raise FileNotFoundError(f'Tooth mask not found: {mask_path}')
                 tooth = build_tooth_channel(image, sitk.ReadImage(str(mask_path)),
-                                            args.tooth_sigma_mm, args.tooth_labels)
+                                            args.tooth_sigma_mm, args.tooth_labels,
+                                            binary=args.channel_mode == 2)
                 channels = np.concatenate((channels, tooth[None]), axis=0)
             target = args.output_dir / folder
             stale = [target / f'{name}_{channel:04d}.nii.gz'
