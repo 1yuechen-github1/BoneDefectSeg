@@ -12,8 +12,10 @@
 
 牙齿邻近度为 `exp(-0.5 * (d / tooth_sigma_mm)^2)`，d 是按真实体素间距计算的到牙齿距离，
 牙齿内部为 1，越远越接近 0。默认 sigma 为 10 mm。模式 2、3 需提前预处理。
-牙齿 Mask 目录按 `teeth_masks/imagesTr/Defect_000.nii.gz` 配对，验证和测试分别为
-`imagesVal`、`imagesTs` 子目录，必须与 CT 空间信息一致。
+牙齿 Mask 直接按 `Tooth/Defect_000.nii.gz` 配对，Tooth 下不分训练、验证、测试子目录，
+必须与 CT 空间信息一致。默认读取 dataset_dir/Tooth，也可用 --teeth_mask_dir 指定其他位置。
+CT 读取 imagesTr/imagesTs，缺损标签读取 labelsTr/labelsTs；如有验证集则读取 imagesVal/labelsVal。
+预处理只导出影像通道，训练仍从 dataset_dir 读取对应缺损标签。
 默认所有正值均为牙齿；多类别标注需用 `--tooth_labels 3 4` 等参数指定真实牙齿类别。
 
 ```powershell

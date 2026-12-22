@@ -82,7 +82,7 @@ def main():
     parser.add_argument('--intensity_min', type=float, default=0.0)
     parser.add_argument('--intensity_max', type=float, default=255.0)
     parser.add_argument('--teeth_mask_dir', type=Path, default=None,
-                        help='Root containing imagesTr/imagesVal/imagesTs with case.nii.gz tooth masks')
+                        help='Flat directory containing case.nii.gz tooth masks; default: dataset_dir/Tooth')
     parser.add_argument('--tooth_sigma_mm', type=float, default=10.0)
     parser.add_argument('--tooth_labels', type=int, nargs='+', default=None,
                         help='Tooth label IDs; omitted means all positive mask values')
@@ -90,8 +90,8 @@ def main():
     args = parser.parse_args()
     if args.dataset_dir.resolve() == args.output_dir.resolve():
         parser.error('output_dir must differ from dataset_dir to preserve raw CT')
-    if args.channel_mode != 1 and args.teeth_mask_dir is None:
-        parser.error('--teeth_mask_dir is required for channel_mode 2 or 3')
+    if args.teeth_mask_dir is None:
+        args.teeth_mask_dir = args.dataset_dir / 'Tooth'
     if (args.teeth_mask_dir is not None
             and args.teeth_mask_dir.resolve() == args.output_dir.resolve()):
         parser.error('output_dir must differ from teeth_mask_dir')
@@ -123,7 +123,7 @@ def main():
             else:
                 channels = build_channels(image, **options)
             if args.channel_mode in (2, 3):
-                mask_path = args.teeth_mask_dir / folder / f'{name}.nii.gz'
+                mask_path = args.teeth_mask_dir / f'{name}.nii.gz'
                 if not mask_path.is_file():
                     raise FileNotFoundError(f'Tooth mask not found: {mask_path}')
                 tooth = build_tooth_channel(image, sitk.ReadImage(str(mask_path)),
