@@ -8,11 +8,10 @@
 |---|---|---|
 | 1 | CT、低灰度概率、局部标准差、骨表面距离 | 4 |
 | 2 | CT、二值牙齿 Mask（牙齿为 1，其余为 0） | 2 |
-| 3 | 模式 1 的四通道、牙齿邻近度 | 5 |
+| 3 | 模式 1 的四通道 + 模式 2 的二值牙齿 Mask（CT 不重复） | 5 |
 
-牙齿邻近度为 `exp(-0.5 * (d / tooth_sigma_mm)^2)`，d 是按真实体素间距计算的到牙齿距离，
-牙齿内部为 1，越远越接近 0。此距离变换仅用于模式 3，默认 sigma 为 10 mm。
-模式 2 直接使用二值牙齿 Mask，不计算距离，不受 tooth_sigma_mm 影响。模式 2、3 需提前预处理。
+模式 2、3 的牙齿通道均为二值 Mask：牙齿为 1，其他位置为 0，不计算牙齿距离。
+tooth_sigma_mm 仅保留命令行兼容性，不影响输出。模式 2、3 需提前预处理。
 牙齿 Mask 直接按 `Tooth/Defect_000.nii.gz` 配对，Tooth 下不分训练、验证、测试子目录，
 必须与 CT 空间信息一致。默认读取 dataset_dir/Tooth，也可用 --teeth_mask_dir 指定其他位置。
 CT 读取 imagesTr/imagesTs，缺损标签读取 labelsTr/labelsTs；如有验证集则读取 imagesVal/labelsVal。

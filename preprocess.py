@@ -9,7 +9,7 @@ from scipy import ndimage
 def add_preprocess_args(parser):
     parser.add_argument('--channel_mode', type=int, choices=[1, 2, 3], default=1,
                         help='1: CT + 灰度四通道; 2: CT + binary tooth mask (2); '
-                             '3: 灰度四通道 + tooth proximity (5)')
+                             '3: mode 1 channels + binary tooth mask from mode 2 (5)')
     parser.add_argument('--preprocessed_dir', type=str, default=None,
                         help='Optional channel directory; otherwise auto-detect four channels in dataset_dir')
     parser.add_argument('--low_mean', type=float, default=0.0)
@@ -87,7 +87,7 @@ def main():
     parser.add_argument('--teeth_mask_dir', type=Path, default=None,
                         help='Flat directory containing case.nii.gz tooth masks; default: dataset_dir/Tooth')
     parser.add_argument('--tooth_sigma_mm', type=float, default=10.0,
-                        help='Tooth proximity scale in mm for mode 3; unused in mode 2')
+                        help='Legacy option; unused in modes 2 and 3 (binary tooth masks)')
     parser.add_argument('--tooth_labels', type=int, nargs='+', default=None,
                         help='Tooth label IDs; omitted means all positive mask values')
     add_preprocess_args(parser)
@@ -132,7 +132,7 @@ def main():
                     raise FileNotFoundError(f'Tooth mask not found: {mask_path}')
                 tooth = build_tooth_channel(image, sitk.ReadImage(str(mask_path)),
                                             args.tooth_sigma_mm, args.tooth_labels,
-                                            binary=args.channel_mode == 2)
+                                            binary=True)
                 channels = np.concatenate((channels, tooth[None]), axis=0)
             target = args.output_dir / folder
             stale = [target / f'{name}_{channel:04d}.nii.gz'
