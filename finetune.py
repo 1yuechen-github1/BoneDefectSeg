@@ -5,16 +5,35 @@ import torch
 
 from dataset import get_bone_dataset
 from engine import Engine
-from models.factory import build_model
-from train import get_args_parser as get_train_args_parser
+from models.factory import MODEL_NAMES, build_model
 
 
 def get_args_parser():
     parser = argparse.ArgumentParser(
         description='Fine-tune pretrained segmentation weights on a new dataset',
-        parents=[get_train_args_parser()],
     )
-    parser.set_defaults(task='BoneDefect_finetune', batch_size=2)
+    parser.add_argument('--num_epochs', type=int, default=50,
+                        help='Total fine-tuning epochs, including completed epochs when resuming')
+    parser.add_argument('--val_every', type=int, default=2)
+    parser.add_argument('--batch_size', type=int, default=2)
+    parser.add_argument('--results_dir', type=str, default='./results')
+    parser.add_argument('--dataset_dir', type=str, default='./dataset')
+    parser.add_argument('--task', type=str, default='BoneDefect_finetune')
+    parser.add_argument('--model', type=str, choices=MODEL_NAMES, default='unet')
+    parser.add_argument('--intensity_min', type=float, default=0.0)
+    parser.add_argument('--intensity_max', type=float, default=255.0)
+    parser.add_argument('--num_workers', type=int, default=0,
+                        help='Data loading workers; use 0 on Windows')
+    parser.add_argument('--resume', type=str, nargs='?', const='auto', default=None,
+                        help='Resume fine-tuning; omit path to use results_dir/task/weight/last.pt')
+    parser.add_argument('--channel_mode', type=int, choices=[1, 2, 3], default=1,
+                        help='1: channels 0000-0003; 2: 0000 and 0004; 3: 0000-0004')
+    parser.add_argument('--preprocessed_dir', type=str, default=None)
+    parser.add_argument('--low_mean', type=float, default=0.0)
+    parser.add_argument('--low_sigma', type=float, default=50.0)
+    parser.add_argument('--std_window', type=int, default=5)
+    parser.add_argument('--bone_threshold', type=float, default=300.0)
+    parser.add_argument('--distance_max_mm', type=float, default=20.0)
     parser.add_argument('--pretrained', type=Path, default=None,
                         help='Pretrained best.pt or model-only weights; required unless resuming')
     parser.add_argument('--lr', type=float, default=2e-5)
