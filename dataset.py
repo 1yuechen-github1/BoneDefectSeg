@@ -18,7 +18,7 @@ class BoneDataset(Dataset):
         self.intensity_max = intensity_max
         self.preprocessed_dir = prior_options.pop('preprocessed_dir', None)
         self.channel_mode = prior_options.pop('channel_mode', 1)
-        self.num_channels = {1: 4, 2: 2, 3: 5}[self.channel_mode]
+        self.channel_indices = {1: (0, 1, 2, 3), 2: (0, 4), 3: (0, 1, 2, 3, 4)}[self.channel_mode]
         self.prior_options = prior_options
 
     def __len__(self):
@@ -38,12 +38,9 @@ class BoneDataset(Dataset):
             folder = os.path.basename(os.path.dirname(image_path))
             channel_dir = os.path.join(self.preprocessed_dir, folder)
         prior_paths = [os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz')
-                       for channel in range(self.num_channels)]
-        extra_paths = [os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz')
-                       for channel in range(self.num_channels, 5)]
-        if any(os.path.isfile(path) for path in extra_paths):
-            raise ValueError(f'{name}: channel files do not match channel_mode={self.channel_mode}')
-        has_priors = any(os.path.isfile(path) for path in prior_paths[1:])
+                       for channel in self.channel_indices]
+        has_priors = any(os.path.isfile(os.path.join(channel_dir, f'{name}_{channel:04d}.nii.gz'))
+                         for channel in range(1, 5))
         if self.preprocessed_dir or has_priors:
             for path in prior_paths:
                 if not os.path.isfile(path):

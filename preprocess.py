@@ -9,7 +9,8 @@ from scipy import ndimage
 def add_preprocess_args(parser):
     parser.add_argument('--channel_mode', type=int, choices=[1, 2, 3], default=1,
                         help='1: CT + 灰度四通道; 2: CT + binary tooth mask (2); '
-                             '3: mode 1 channels + binary tooth mask from mode 2 (5)')
+                             '3: mode 1 channels + binary tooth mask from mode 2 (5); '
+                             'training selects 0000-0003 / 0000,0004 / 0000-0004')
     parser.add_argument('--preprocessed_dir', type=str, default=None,
                         help='Optional channel directory; otherwise auto-detect four channels in dataset_dir')
     parser.add_argument('--low_mean', type=float, default=0.0)
@@ -135,15 +136,16 @@ def main():
                                             binary=True)
                 channels = np.concatenate((channels, tooth[None]), axis=0)
             target = args.output_dir / folder
+            channel_ids = (0, 4) if args.channel_mode == 2 else tuple(range(len(channels)))
             stale = [target / f'{name}_{channel:04d}.nii.gz'
-                     for channel in range(len(channels), 5)]
+                     for channel in range(5) if channel not in channel_ids]
             if any(path.exists() for path in stale):
                 raise ValueError(f'{target}/{name}: channels from another mode exist; use a new output_dir')
             target.mkdir(parents=True, exist_ok=True)
-            for channel, array in enumerate(channels):
+            for channel_id, array in zip(channel_ids, channels):
                 output = sitk.GetImageFromArray(array)
                 output.CopyInformation(image)
-                sitk.WriteImage(output, str(target / f'{name}_{channel:04d}.nii.gz'))
+                sitk.WriteImage(output, str(target / f'{name}_{channel_id:04d}.nii.gz'))
             count += 1
             print(f'Preprocessed {folder}/{name}')
     if not count:
