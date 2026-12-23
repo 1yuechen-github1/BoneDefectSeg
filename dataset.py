@@ -118,7 +118,7 @@ def get_bone_dataset(data_dir, is_train=True, intensity_min=0.0, intensity_max=2
         transforms.ToTensord(keys=["image", "label"]),
     ])
     train_cases = collect_cases(data_dir, "imagesTr", "labelsTr")
-    val_cases = collect_cases(data_dir, "imagesVal", "labelsVal")
+    val_cases = collect_cases(data_dir, "imagesTs", "labelsTs")
     return (
         BoneDataset(train_cases, train_transform, intensity_min, intensity_max, **prior_options),
         BoneDataset(val_cases, val_transform, intensity_min, intensity_max, **prior_options),

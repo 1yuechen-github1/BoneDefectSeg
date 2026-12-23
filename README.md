@@ -1,5 +1,24 @@
 # Bone-Seg
 
+## 预训练、微调、测试
+
+新增 finetune.py：只加载预训练模型参数，重新创建优化器、学习率计划和最佳分数，
+从微调第 0 轮开始，全网络更新。默认学习率 2e-5、batch_size=2，损失和采样沿用 train.py。
+与断点续训不同，预训练的 epoch、优化器和调度器不会带入新微调任务。
+
+```bash
+python train.py --dataset_dir ./synthetic --results_dir ./results --task pretrain --model unet3d --channel_mode 3 --num_epochs 100 --batch_size 2
+python finetune.py --pretrained ./results/pretrain/weight/best.pt --dataset_dir ./real --results_dir ./results --task finetune --model unet3d --channel_mode 3 --num_epochs 50 --lr 2e-5
+python test.py --dataset_dir ./real --results_dir ./results --task finetune --model unet3d --channel_mode 3
+```
+
+以上示例使用已预处理数据。真实数据需包含 imagesTr/labelsTr、imagesVal/labelsVal，
+测试读取 imagesTs/labelsTs；各集合按患者独立划分。也支持 --preprocessed_dir 指定通道目录。
+模型、通道模式及预处理定义须与预训练一致；这份微调入口沿用现有网络，不增加牙齿门控结构。
+微调输出 best.pt/last.pt 可直接用于现有 test.py；使用不同 task 保留预训练权重。
+微调中断后，将 finetune 命令的 --pretrained 路径替换为 --resume，恢复微调状态。
+num_epochs 是微调阶段总轮数。若要保存 best.pt，至少应执行一次验证（默认每 2 轮）。
+
 ## 通道模式
 
 一份五通道数据即可用于全部实验：先以 `preprocess.py --channel_mode 3` 导出一次，
