@@ -1,22 +1,60 @@
-
 import os
-import numpy as np
+import random
+from pathlib import Path
+
 import nibabel as nib
+import numpy as np
+import SimpleITK as sitk
 from nibabel.processing import resample_from_to
+from scipy.ndimage import distance_transform_edt, gaussian_filter
+from tqdm import tqdm
 
-FILE_DIR = "/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/Processed/origin"
-OUT_CT_DIR1 = '/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/Processed/roi'
+
+IMAGE_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/dataset/origin/ArtificialDefect/imagesTr"
+LABEL_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/dataset/origin/ArtificialDefect/labelsTr"
 Tooth_mask_dir = 'BoneDefectSeg/dataset/origin/Tooth_mask'
+OUTPUT_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/Processed"
 
-CT_DIR = os.path.join(FILE_DIR, "imagesTr")
-MASK_DIR = os.path.join(FILE_DIR, "labelsTr")
-
+OUT_CT_DIR1 = os.path.join(OUTPUT_DIR, "roi")
 OUT_CT_DIR = os.path.join(OUT_CT_DIR1, "imagesTr")
 OUT_MASK_DIR = os.path.join(OUT_CT_DIR1, "labelsTr")
 roi_tooth_mask_dir = os.path.join(OUT_CT_DIR1, "Tooth")
-
 ROI_MM = np.array([30.0, 30.0, 30.0])
 
+HU_MIN = -1000
+HU_MAX = 4000
+
+# Mask 区域灰度调整比例
+DARK_MIN = 0.45
+DARK_MAX = 0.5
+
+SEED = 42
+
+# ============================================
+
+
+
+# ============== 新的增强参数 ==============
+
+# 从缺损边界向内部过渡的距离，单位 mm
+# 越大，过渡越柔和，小缺损也会越浅
+TRANSITION_MM = 0.2
+
+# 缺损深处的混合强度；不是灰度乘数
+# 越大，缺损越明显
+STRENGTH_MIN = 0.40
+STRENGTH_MAX = 0.6
+
+# 向这一范围的 HU 值靠近
+# 作为增强参数使用，需要结合实际 CT 调整
+TARGET_HU_MIN = 100.0
+TARGET_HU_MAX = 250.0
+
+# 平滑随机变化的空间尺度和幅度
+TEXTURE_SIGMA_MM = 1.0
+TEXTURE_STD_HU = 20.0
+
+# ========================================
 
 
 def resample_mask(mask_nii, ct_nii):
@@ -80,54 +118,6 @@ def print_stats(title, image):
         f"max={values.max():.1f}"
     )
 
-
-import random
-import numpy as np
-import SimpleITK as sitk
-from pathlib import Path
-from tqdm import tqdm
-
-# ================= 配置区域 =================
-IMAGE_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/dataset/origin/ArtificialDefect/imagesTr"
-LABEL_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/dataset/origin/ArtificialDefect/labelsTr"
-
-OUTPUT_DIR = r"/home/amax/copy/cheny/nnUnet/CODE/BoneDefectSeg/Processed"
-
-HU_MIN = -1000
-HU_MAX = 4000
-
-# Mask 区域灰度调整比例
-DARK_MIN = 0.45
-DARK_MAX = 0.5
-
-SEED = 42
-
-# ============================================
-
-
-from scipy.ndimage import distance_transform_edt, gaussian_filter
-
-# ============== 新的增强参数 ==============
-
-# 从缺损边界向内部过渡的距离，单位 mm
-# 越大，过渡越柔和，小缺损也会越浅
-TRANSITION_MM = 0.2
-
-# 缺损深处的混合强度；不是灰度乘数
-# 越大，缺损越明显
-STRENGTH_MIN = 0.40
-STRENGTH_MAX = 0.6
-
-# 向这一范围的 HU 值靠近
-# 作为增强参数使用，需要结合实际 CT 调整
-TARGET_HU_MIN = 100.0
-TARGET_HU_MAX = 250.0
-
-# 平滑随机变化的空间尺度和幅度
-TEXTURE_SIGMA_MM = 1.0
-TEXTURE_STD_HU = 20.0
-
-# ========================================
 
 
 def process_case(image_path, label_path):
